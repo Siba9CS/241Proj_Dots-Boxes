@@ -1,20 +1,13 @@
 
-CC = gcc
-CFLAGS = -Wall -Wextra -g
+CC     = gcc
+CFLAGS = -Wall -Wextra -g -pthread
+OBJS   = main.o game.o net.o netgame.o  
 
-TARGET = dotsandboxes
-OBJS = main.o board.o game.o bot.o
+game: $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $(OBJS)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
-
-%.o: %.c board.h game.h bot.h
-	$(CC) $(CFLAGS) -c $<
-
-valgrind: $(TARGET)
-	valgrind --leak-check=full ./$(TARGET)
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f *.o $(TARGET)
-
-.PHONY: clean valgrind
+	rm -f *.o game
