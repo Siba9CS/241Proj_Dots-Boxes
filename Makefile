@@ -1,13 +1,12 @@
+CC      = gcc
+CFLAGS  = -Wall -Wextra -g -pthread
+OBJS    = main.o board.o game.o bot.o net.o netgame.o
 
-CC     = gcc
-CFLAGS = -Wall -Wextra -g -pthread
-OBJS   = main.o game.o net.o netgame.o  
-
-game: $(OBJS)
+dotsandboxes: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS)
 
-%.o: %.c
+%.o: %.c *.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f *.o game
+	rm -f *.o dotsandboxes
