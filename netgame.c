@@ -5,39 +5,36 @@
 #include "net.h"
 #include "netgame.h"
 
-/* ---------- Adapter: connect these 4 functions to your Sprint 1 game ---------- */
+/* ---------- Adapters to the Sprint 1 game ---------- */
 
-/* Print the board. */
 static void show_board(Game *g)
 {
-    (void)g;
-    /* TODO: call your board print function */
+    board_print(&g->board);
+    game_print_scores(g);
 }
 
-/* Read one move from the local player and fill r1,c1,r2,c2.
-   Return 0 on success, -1 if input ended (EOF). */
-static int read_local_move(Game *g, int *r1, int *c1, int *r2, int *c2)
+/* Read "r1 c1 r2 c2" from the keyboard. Returns 0 on success, -1 on EOF. */
+static int read_local_move(int *r1, int *c1, int *r2, int *c2)
 {
-    (void)g; (void)r1; (void)c1; (void)r2; (void)c2;
-    /* TODO: prompt and read a move the same way game_run does */
-    return -1;
+    printf("Your move (r1 c1 r2 c2): ");
+    fflush(stdout);
+    if (scanf("%d %d %d %d", r1, c1, r2, c2) != 4)
+        return -1;
+    return 0;
 }
 
-/* Apply a move for the player whose turn it is.
-   Return 0 if valid, -1 if invalid. Set *boxes to the boxes it completed. */
-static int apply_move(Game *g, int r1, int c1, int r2, int c2, int *boxes)
+/* Apply a move for `player` (0 = host/A, 1 = joiner/B).
+   Returns 0 if valid, -1 if invalid. *boxes = boxes completed by this move. */
+static int apply_move(Game *g, int player, int r1, int c1, int r2, int c2, int *boxes)
 {
-    (void)g; (void)r1; (void)c1; (void)r2; (void)c2;
-    *boxes = 0;
-    /* TODO: validate and apply the move, count completed boxes */
-    return -1;
-}
+    int before = g->board.boxesTaken;
 
-/* Return 1 if the game is over. */
-static int game_finished(Game *g)
-{
-    (void)g;
-    /* TODO: your game-over check */
+    g->currentPlayer = player;
+    if (make_move(&g->board, r1, c1, r2, c2, player) < 0) {
+        *boxes = 0;
+        return -1;
+    }
+    *boxes = g->board.boxesTaken - before;
     return 0;
 }
 
@@ -94,6 +91,8 @@ int netgame_run(Game *game, int fd, bool i_am_host)
     Shared sh;
     RxArgs args;
     pthread_t rx;
+    int me  = i_am_host ? 0 : 1;    /* host is player A, joiner is player B */
+    int opp = 1 - me;
     bool my_turn = i_am_host;       /* host moves first */
     int result = 0;
 
@@ -112,18 +111,18 @@ int netgame_run(Game *game, int fd, bool i_am_host)
         return -1;
     }
 
-    while (!game_finished(game)) {
+    while (!game_is_over(game)) {
         int r1, c1, r2, c2, boxes;
 
         show_board(game);
 
         if (my_turn) {
             for (;;) {
-                if (read_local_move(game, &r1, &c1, &r2, &c2) != 0) {
+                if (read_local_move(&r1, &c1, &r2, &c2) != 0) {
                     result = -1;            /* input closed */
                     goto done;
                 }
-                if (apply_move(game, r1, c1, r2, c2, &boxes) == 0)
+                if (apply_move(game, me, r1, c1, r2, c2, &boxes) == 0)
                     break;
                 printf("Invalid move, try again.\n");
             }
@@ -152,21 +151,22 @@ int netgame_run(Game *game, int fd, bool i_am_host)
             pthread_cond_broadcast(&sh.cond);   /* let the receiver read the next line */
             pthread_mutex_unlock(&sh.lock);
 
-            if (apply_move(game, r1, c1, r2, c2, &boxes) != 0) {
+            if (apply_move(game, opp, r1, c1, r2, c2, &boxes) != 0) {
                 printf("Opponent sent an invalid move.\n");
                 result = -1;
                 goto done;
             }
+            printf("Opponent played: %d %d %d %d\n", r1, c1, r2, c2);
             if (boxes == 0)
                 my_turn = true;
         }
     }
 
     show_board(game);
-    printf("Game over.\n");
+    game_print_winner(game);
 
 done:
-   
+    /* wake the receiver if it is blocked in read(), then join it */
     shutdown(fd, SHUT_RDWR);
     pthread_mutex_lock(&sh.lock);
     sh.dead = true;
