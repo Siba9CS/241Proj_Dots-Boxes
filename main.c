@@ -1,4 +1,3 @@
-cat > main.c << 'EOF'
 #include <stdio.h>
 #include "game.h"
 #include "net.h"
@@ -67,4 +66,3 @@ int main(void)
 
     return 0;
 }
-EOF
